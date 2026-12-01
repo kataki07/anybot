@@ -1,5 +1,8 @@
-import aiomysql
+import uuid
 from typing import Optional, Tuple
+
+import aiomysql
+
 from config import settings
 
 class Database:
@@ -26,6 +29,12 @@ class Database:
                         gender VARCHAR(20) NOT NULL DEFAULT 'not_specified',
                         target_gender VARCHAR(20) NOT NULL DEFAULT 'any',
                         created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+                    )
+                """)
+                await cur.execute("""
+                    CREATE TABLE IF NOT EXISTS anonymous_links (
+                        user_id BIGINT PRIMARY KEY,
+                        token CHAR(32) NOT NULL UNIQUE
                     )
                 """)
         finally:
@@ -208,6 +217,9 @@ class Database:
 
     async def connect_direct_users(self, user1_id: int, user2_id: int) -> bool:
         """Connect two users directly (e.g. via anonymous link)."""
+        if user1_id == user2_id:
+            return False
+
         conn = await self._connect()
         try:
             async with conn.cursor() as cur:
@@ -234,6 +246,44 @@ class Database:
                 )
                 await conn.commit()
                 return True
+        finally:
+            conn.close()
+
+    async def get_or_create_link_token(self, user_id: int) -> str:
+        """Return a stable, opaque token for the user's anonymous link."""
+        conn = await self._connect()
+        try:
+            async with conn.cursor() as cur:
+                for _ in range(3):
+                    token = uuid.uuid4().hex
+                    await cur.execute(
+                        "INSERT INTO anonymous_links (user_id, token) VALUES (%s, %s) "
+                        "ON DUPLICATE KEY UPDATE token = token",
+                        (user_id, token),
+                    )
+                    await cur.execute(
+                        "SELECT token FROM anonymous_links WHERE user_id = %s",
+                        (user_id,),
+                    )
+                    row = await cur.fetchone()
+                    if row:
+                        return row[0]
+
+                raise RuntimeError("Unable to create an anonymous link token.")
+        finally:
+            conn.close()
+
+    async def get_link_owner(self, token: str) -> Optional[int]:
+        """Resolve an anonymous-link token to its owner."""
+        conn = await self._connect()
+        try:
+            async with conn.cursor() as cur:
+                await cur.execute(
+                    "SELECT user_id FROM anonymous_links WHERE token = %s",
+                    (token,),
+                )
+                row = await cur.fetchone()
+                return row[0] if row else None
         finally:
             conn.close()
 
