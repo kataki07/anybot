@@ -38,7 +38,7 @@ pip install -r requirements.txt
 ### ۲. تنظیم متغیرهای محیطی
 متغیرهای لازم را در محیط یا فایل `.env` تعریف کنید:
 ```bash
-export BOT_TOKEN="123456789:ABCdefGHIjklMNOpqrsTUVwxyZ"
+export BOT_TOKEN="your_bot_token_here"
 export WEBHOOK_HOST="https://your-domain.com"
 export WEBHOOK_PATH="/webhook"
 export WEBHOOK_SECRET="super-secret-key"
